@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m ci.train_for_ci
+      - run: python -m pytest -q
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: api/model/student_grade_model.joblib
+
+  image:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: model
+          path: api/model
+      - name: Nom de l'image en minuscules
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/student-grade-api" >> "$GITHUB_ENV"
+      - run: docker build -f docker/Dockerfile -t $IMAGE:latest -t $IMAGE:$GITHUB_SHA .
+      - name: Publier sur GHCR (develop seulement)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push $IMAGE:latest
+          docker push $IMAGE:$GITHUB_SHA
