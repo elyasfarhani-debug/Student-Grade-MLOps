@@ -6,3 +6,4 @@ mlartifacts/
 mlflow.db
 .env
 .ipynb_checkpoints/
+api/model/*.joblib
